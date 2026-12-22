@@ -59,7 +59,7 @@ docker run --rm -p 8766:8766 \
 
 ## Requirements
 
-- Python 3.10+ / Docker 20+.
+- Python 3.14 with `mcp[cli]==1.30.0` or Docker 20+.
 - A [Yandex Search API](https://aistudio.yandex.ru/ru/docs/search-api/) key (and optionally a
   folder id). Credentials come from env vars at runtime — the repository contains **no** secrets.
 
@@ -68,11 +68,17 @@ docker run --rm -p 8766:8766 \
 | `SEARCH_API_KEY` | ✅ | Yandex Search API key (`Authorization: Api-Key *`). |
 | `FOLDER_ID` | ⚠️ optional | Yandex Cloud folder id; accepted but not mandatory for service-account keys. |
 | `YANDEX_MCP_HOST` | no | HTTP bind host, default `0.0.0.0`. |
+| `YANDEX_MCP_ALLOWED_HOSTS` | no | Additional trusted HTTP hostnames, comma-separated without ports (e.g. `yandex-search-mcp` for Compose). Defaults to loopback only. |
 | `YANDEX_MCP_PORT` | no | HTTP port, default `8766`. |
 
 ## Run
 
 ```bash
+# install local dependencies
+python3.14 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+
 # local, stdio (upstream behaviour)
 export SEARCH_API_KEY=...
 python3 server.py

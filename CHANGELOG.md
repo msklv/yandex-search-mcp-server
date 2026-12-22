@@ -4,6 +4,16 @@ All notable changes to this project follow [Semantic Versioning](https://semver.
 Releases are tagged `v<major>.<minor>.<patch>` and published to GHCR
 (`ghcr.io/msklv/yandex-search-mcp-server:v<version>`).
 
+## [1.3.2] - Unreleased
+
+### Changed
+- Use Python 3.14 in Docker, unit tests and dependency audits.
+- Pin MCP to 1.30.0 and install Docker dependencies from requirements.txt.
+
+### Fixed
+- Parse web and image search results even when all XML documents share one line.
+- Allow additional HTTP Host names via YANDEX_MCP_ALLOWED_HOSTS for Docker networks.
+
 ## [1.3.1] - 2026-09-01
 
 ### Fixed

@@ -8,22 +8,19 @@
 #   1. transport: upstream runs ONLY stdio. We add run_http.py, which re-exports
 #      the same FastMCP instance and serves it over StreamableHTTP (HTTP-MCP), so
 #      it matches mcp-atlassian/github-mcp in this compose.
-#   2. mcp is pinned <2 : the upstream requirements.txt (mcp[cli]==0.1.0) is
-#      stale, and mcp 2.x renamed FastMCP→MCPServer and broke the API this
-#      server uses. mcp[cli]==1.29.1 still ships FastMCP + uvicorn for
-#      streamable-http (verified working).
-FROM python:3.10-slim
+#   2. Use the FastMCP-compatible SDK pinned in requirements.txt.
+FROM python:3.14-slim
 
 LABEL org.opencontainers.image.title="Yandex Search API MCP Server (HTTP)"
 LABEL org.opencontainers.image.description="MCP server for Yandex Search API v2 served over StreamableHTTP"
 LABEL org.opencontainers.image.vendor="Yandex LLC + HTTP-MCP wrapper"
-LABEL org.opencontainers.image.version="1.3.1"
+LABEL org.opencontainers.image.version="1.3.2"
 
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1
 
-# requests pinned; mcp[cli] pinned to a FastMCP-compatible <2 line.
-RUN pip install --no-cache-dir --no-input 'requests==2.34.2' 'mcp[cli]==1.29.1'
+COPY requirements.txt ./
+RUN pip install --no-cache-dir --no-input -r requirements.txt
 
 COPY server.py detail.py run_http.py ./
 

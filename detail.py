@@ -21,6 +21,7 @@ import base64
 import json
 import os
 import re
+import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
@@ -96,12 +97,6 @@ def _api_key() -> str:
 
 def _headers() -> Dict[str, str]:
     return {"Content-Type": "application/json", "Authorization": f"Api-Key {_api_key()}"}
-
-
-def _clean(text: Optional[str]) -> str:
-    if not text:
-        return ""
-    return re.sub(r"</?hlword>", "", text).strip()
 
 
 def make_http_request(url: str, json_body: Dict[str, Any], decode_base64: bool = False) -> str:
@@ -195,19 +190,9 @@ def call_gen_search(data: Dict[str, Any]) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def extract_documents_from_xml(xml_content: str) -> List[str]:
-    """Split the response XML into individual ``<doc>`` blocks (lossy but robust)."""
-    doc_strings, current, in_doc = [], [], False
-    for line in xml_content.split("\n"):
-        if not in_doc and "<doc " in line and "id=" in line:
-            in_doc, current = True, [line]
-        elif in_doc and "</doc>" in line:
-            current.append(line)
-            doc_strings.append("\n".join(current))
-            in_doc = False
-        elif in_doc:
-            current.append(line)
-    return doc_strings
+def extract_documents_from_xml(xml_content: str) -> List[ET.Element]:
+    """Read documents independently of line breaks and indentation."""
+    return list(ET.fromstring(xml_content).iter("doc"))
 
 
 def clean_text(text: Optional[str]) -> Optional[str]:
@@ -219,14 +204,13 @@ def clean_text(text: Optional[str]) -> Optional[str]:
 _IMG_FIELDS = ("url", "title", "headline", "width", "height", "format", "host", "pageUrl", "passage")
 
 
-def _doc_elements(doc: str) -> Dict[str, Optional[str]]:
+def _doc_elements(doc: ET.Element) -> Dict[str, Optional[str]]:
     result: Dict[str, Optional[str]] = {}
     for name in _IMG_FIELDS:
-        m = re.search(rf"<{name}>(.*?)</{name}>", doc, re.S)
-        result[name] = clean_text(m.group(1)) if m else None
-    passages = re.findall(r"<passage>(.*?)</passage>", doc, re.S)
-    if not result.get("passage") and passages:
-        result["passage"] = clean_text(passages[0])
+        field = doc.find(f".//{name}")
+        if field is not None:
+            # Include highlighted words and the text following each highlight.
+            result[name] = "".join(field.itertext()).strip() or None
     return result
 
 

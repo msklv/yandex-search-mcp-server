@@ -135,7 +135,7 @@ def test_web_query_custom_flags():
 def test_extract_documents_from_xml_splits_docs():
     docs = detail.extract_documents_from_xml(SAMPLE_XML)
     assert len(docs) == 3
-    assert "https://example.com/1" in docs[0]
+    assert docs[0].findtext("url") == "https://example.com/1"
 
 
 def test_clean_text_strips_hlword():
@@ -145,19 +145,21 @@ def test_clean_text_strips_hlword():
 
 
 def test_doc_elements_extracts_and_cleans():
-    rec = detail._doc_elements(
+    doc, = detail.extract_documents_from_xml(
         '<doc id="1"><url>https://example.com/1</url>'
         "<title>Кофе</title><headline>Лучшая <hlword>2026</hlword> кофемашина</headline></doc>"
     )
+    rec = detail._doc_elements(doc)
     assert rec["url"] == "https://example.com/1"
     assert rec["title"] == "Кофе"
     assert rec["headline"] == "Лучшая 2026 кофемашина"
 
 
 def test_doc_elements_passage_fallback():
-    rec = detail._doc_elements(
+    doc, = detail.extract_documents_from_xml(
         '<doc id="2"><url>https://example.com/2</url><passage>про кофе</passage></doc>'
     )
+    rec = detail._doc_elements(doc)
     assert rec["passage"] == "про кофе"
 
 
@@ -257,7 +259,8 @@ def test_call_gen_search_partial(monkeypatch, api_key):
 
 
 # --- image search ----------------------------------------------------------------
-def test_call_image_search_parses_images(monkeypatch, api_key):
+@pytest.mark.parametrize("compact", [False, True], ids=["multiline", "compact"])
+def test_call_image_search_parses_images(monkeypatch, api_key, compact):
     monkeypatch.setenv("FOLDER_ID", "folder-1")
     xml = """<response>
 <doc id="1">
@@ -274,6 +277,8 @@ def test_call_image_search_parses_images(monkeypatch, api_key):
 <headline>без url</headline>
 </doc>
 </response>"""
+    if compact:
+        xml = xml.replace("\n", "")
     calls = _watch(monkeypatch, "post", lambda url, kw: FakeResp(_b64_xml(xml), kw))
     out = detail.call_image_search({"query": "кот"})
     assert out["count"] == 2

@@ -1,6 +1,6 @@
 """Tests for the MCP server — tool registration + each tool's JSON contract.
 
-Requires mcp (pinned <2, i.e. ``mcp[cli]==1.29.1`` where ``FastMCP`` exists).
+Requires FastMCP from the MCP SDK pinned in requirements.txt.
 Network is mocked so no Yandex calls happen.
 """
 import json
@@ -33,8 +33,9 @@ def test_all_tools_registered():
     } <= names
 
 
-def test_web_search_returns_parsed_responses(monkeypatch):
-    monkeypatch.setattr(server, "call_web_search", lambda body: SAMPLE_XML)
+@pytest.mark.parametrize("xml", [SAMPLE_XML, SAMPLE_XML.replace("\n", "")], ids=["multiline", "compact"])
+def test_web_search_returns_parsed_responses(monkeypatch, xml):
+    monkeypatch.setattr(server, "call_web_search", lambda body: xml)
     out = json.loads(server.web_search({"query": "кофе"}))
     # doc 3 has no <url> and is skipped
     assert out["count"] == 2
