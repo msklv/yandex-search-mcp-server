@@ -107,10 +107,26 @@ await mcp.call_tool("web_search", {"body": {"query": "кофемашина", "re
 
 ## Tests
 
-Install the dependencies from requirements.txt and pytest, then run `python -m pytest -q`.
-The default suite runs offline. To include two potentially billable web and image
-searches, configure SEARCH_API_KEY and run
-`YANDEX_LIVE_TESTS=1 python -m pytest -q tests/test_live.py`.
+Use Python 3.14 in a virtual environment. The default suite runs offline.
+
+```sh
+python -m pip install -r requirements.txt pytest
+python -m pytest -q
+```
+
+To exercise all six MCP tools against Yandex, set `SEARCH_API_KEY` and
+`FOLDER_ID` in the environment or in a private `.env` at the repository root.
+Existing environment variables take priority. Only the live tests load this file.
+
+```sh
+YANDEX_LIVE_TESTS=1 python -m pytest -v tests/test_live.py
+```
+
+These tests call FastMCP in process and send real, potentially billable requests
+to Yandex. No Docker daemon or running MCP service is needed. The two deferred
+search tests share one operation and poll for up to five minutes. Reverse image
+search uses a public Wikimedia Commons image. To run one test, append its name
+to the path, e.g. `tests/test_live.py::test_gen_search`.
 
 ## License
 

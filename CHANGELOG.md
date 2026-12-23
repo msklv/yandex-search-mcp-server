@@ -4,6 +4,16 @@ All notable changes to this project follow [Semantic Versioning](https://semver.
 Releases are tagged `v<major>.<minor>.<patch>` and published to GHCR
 (`ghcr.io/msklv/yandex-search-mcp-server:v<version>`).
 
+## [1.3.4] - 2026-12-23
+
+### Fixed
+- Return the final generative answer as an object when Yandex wraps it in an array.
+- Accept both JSON arrays and JSON Lines for partial generative answers.
+
+### Added
+- Opt-in live tests for all six MCP tools, including deferred search completion.
+- Load live test credentials from a local .env file and exclude it from Docker builds.
+
 ## [1.3.3] - 2026-12-23
 
 ### Fixed

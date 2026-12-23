@@ -361,3 +361,12 @@ def test_poll_retry(monkeypatch, api_key, status):
     else:
         assert detail.get_operation("op") == {"done": True}
         assert len(calls) == 2
+
+
+@pytest.mark.parametrize("partial", [True, False])
+def test_gen_search_array_response(monkeypatch, api_key, partial):
+    monkeypatch.setenv("FOLDER_ID", "folder-1")
+    answers = [{"message": {"content": "1703"}, "sources": []}]
+    _watch(monkeypatch, "post", lambda url, kw: FakeResp(json.dumps(answers), kw))
+    result = detail.call_gen_search({"query": "x", "get_partial_results": partial})
+    assert result == ({"partial": answers} if partial else answers[0])

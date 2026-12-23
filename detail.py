@@ -202,10 +202,20 @@ def call_gen_search(data: Dict[str, Any]) -> dict:
         body["searchFilters"] = data["search_filters"]
     if data.get("get_partial_results"):
         body["getPartialResults"] = True
-        raw = make_http_request(f"{API_BASE}/gen/search", body)
-        lines = [json.loads(ln) for ln in raw.strip().splitlines() if ln.strip()]
-        return {"partial": lines}
-    return json.loads(make_http_request(f"{API_BASE}/gen/search", body))
+    raw = make_http_request(f"{API_BASE}/gen/search", body)
+    # The REST gateway can wrap even a single final answer in a JSON array.
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        if not body.get("getPartialResults"):
+            raise
+        payload = [json.loads(line) for line in raw.splitlines() if line.strip()]
+    answers = payload if isinstance(payload, list) else [payload]
+    if not answers or not all(isinstance(answer, dict) for answer in answers):
+        raise ValueError("Invalid generative search response")
+    if body.get("getPartialResults"):
+        return {"partial": answers}
+    return answers[-1]
 
 
 # ---------------------------------------------------------------------------
