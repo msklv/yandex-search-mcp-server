@@ -3,13 +3,14 @@ import runpy
 
 import pytest
 from mcp.server.fastmcp import FastMCP
-from starlette.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 
 import server
 
 
 @pytest.mark.parametrize("extra_hosts,expected", [("", 421), ("other, yandex-search-mcp", 200)])
-def test_http_hosts(monkeypatch, extra_hosts, expected):
+@pytest.mark.anyio
+async def test_http_hosts(monkeypatch, extra_hosts, expected):
     monkeypatch.setattr(server, "mcp", FastMCP("test"))
     monkeypatch.setenv("YANDEX_MCP_ALLOWED_HOSTS", extra_hosts)
     mcp = runpy.run_module("run_http")["mcp"]
@@ -23,14 +24,17 @@ def test_http_hosts(monkeypatch, extra_hosts, expected):
             "capabilities": {},
         },
     }
-    with TestClient(mcp.streamable_http_app()) as client:
+    app = mcp.streamable_http_app()
+    async with app.router.lifespan_context(app), AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://localhost"
+    ) as client:
         client.headers["Accept"] = "application/json, text/event-stream"
         for host, status in [
             ("example.invalid:8766", 421),
             ("yandex-search-mcp:8766", expected),
             ("127.0.0.1:8766", 200),
         ]:
-            response = client.post("/mcp", headers={"Host": host}, json=request)
+            response = await client.post("/mcp", headers={"Host": host}, json=request)
             assert response.status_code == status
             if status == 200:
                 assert response.headers["mcp-session-id"]

@@ -110,7 +110,7 @@ def test_web_query_builds_ru_defaults():
     q = detail._web_query({"query": "кофе"})
     assert q["searchType"] == "SEARCH_TYPE_RU"
     assert q["queryText"] == "кофе"
-    assert q["region"] == 225
+    assert "region" not in q
     assert q["fixTypoMode"] == "FIX_TYPO_MODE_ON"
     assert q["familyMode"] == "FAMILY_MODE_NONE"
 
@@ -126,7 +126,7 @@ def test_web_query_custom_flags():
          "fix_typo_mode": "FIX_TYPO_MODE_OFF",
          "family_mode": "FAMILY_MODE_MODERATE"}
     )
-    assert q["region"] == 34
+    assert "region" not in q
     assert q["fixTypoMode"] == "FIX_TYPO_MODE_OFF"
     assert q["familyMode"] == "FAMILY_MODE_MODERATE"
 
@@ -136,12 +136,6 @@ def test_extract_documents_from_xml_splits_docs():
     docs = detail.extract_documents_from_xml(SAMPLE_XML)
     assert len(docs) == 3
     assert docs[0].findtext("url") == "https://example.com/1"
-
-
-def test_clean_text_strips_hlword():
-    assert detail.clean_text("<hlword>к</hlword>офе") == "кофе"
-    assert detail.clean_text(None) is None
-    assert detail.clean_text("   ") is None
 
 
 def test_doc_elements_extracts_and_cleans():
@@ -176,7 +170,8 @@ def test_call_web_search_parses_and_limits(monkeypatch, api_key):
     assert url == f"{detail.API_BASE}/web/search"
     body = kw["json"]
     assert body["groupSpec"]["groupsOnPage"] == 20
-    assert body["query"]["region"] == 225
+    assert body["region"] == "225"
+    assert "region" not in body["query"]
     assert body["folderId"] == "folder-1"
 
 
@@ -204,6 +199,8 @@ def test_call_web_search_async_returns_operation(monkeypatch, api_key):
     out = detail.call_web_search_async({"query": "x", "limit": 0})  # 0 -> clamp 1
     assert out == {"id": "op-1", "done": False}
     assert calls[0][0].endswith("/web/searchAsync")
+    assert calls[0][1]["json"]["region"] == "225"
+    assert "region" not in calls[0][1]["json"]["query"]
     assert calls[0][1]["json"]["groupSpec"]["groupsOnPage"] == 1
 
 
@@ -286,6 +283,8 @@ def test_call_image_search_parses_images(monkeypatch, api_key, compact):
     assert "headline" not in out["images"][0]  # dropped for image search
     assert out["images"][1]["title"] == "подпись как заголовок"  # passage fallback
     assert calls[0][0].endswith("/image/search")
+    body = calls[0][1]["json"]
+    assert "region" not in body and "region" not in body["query"]
 
 
 def test_call_search_by_image_requires_input(monkeypatch, api_key):
@@ -310,3 +309,55 @@ def test_call_search_by_image_body(monkeypatch, api_key):
     assert body["site"] == "example.com"
     assert body["page"] == 2
     assert body["familyMode"] == "FAMILY_MODE_MODERATE"
+
+
+@pytest.mark.parametrize("code,expected", [("ru", "213"), ("tr", "213"), ("com", None)])
+def test_web_region(code, expected):
+    body = detail._web_body({"query": "x", "search_region": code, "region": 213})
+    assert body.get("region") == expected
+    assert "region" not in body["query"]
+
+
+@pytest.mark.parametrize("call,body,field", [
+    (detail.call_web_search, {"query": "  "}, "query"),
+    (detail.call_web_search_async, {"query": "x", "region": 1.5}, "region"),
+    (detail.call_gen_search, {"query": "x", "site": "a", "host": "b"}, "mutually exclusive"),
+    (detail.call_image_search, {"query": "x", "docs_on_page": 0}, "docs_on_page"),
+    (detail.call_image_search, {"query": "x", "docs_on_page": 101}, "docs_on_page"),
+    (detail.call_search_by_image, {"url": "a", "id": "b"}, "exactly one"),
+    (detail.call_search_by_image, {"id": "a", "page": -1}, "page"),
+])
+def test_invalid_input(monkeypatch, call, body, field):
+    monkeypatch.setenv("FOLDER_ID", "f")
+    monkeypatch.setattr(detail.requests, "post", lambda *a, **kw: pytest.fail("unexpected POST"))
+    with pytest.raises(ValueError, match=field):
+        call(body)
+
+
+@pytest.mark.parametrize("error,attempts", [(detail.requests.ConnectTimeout, 2), (detail.requests.ReadTimeout, 1)])
+def test_search_retries_only_connect_timeout(monkeypatch, api_key, error, attempts):
+    def fail(url, kw):
+        raise error()
+
+    monkeypatch.setattr(detail.time, "sleep", lambda seconds: None)
+    calls = _watch(monkeypatch, "post", fail)
+    with pytest.raises(error):
+        detail.call_web_search({"query": "x"})
+    assert len(calls) == attempts
+
+
+@pytest.mark.parametrize("status", [403, 503])
+def test_poll_retry(monkeypatch, api_key, status):
+    monkeypatch.setattr(detail.time, "sleep", lambda seconds: None)
+    first = detail.requests.Response()
+    first.status_code = status
+    first._content_consumed = True
+    responses = iter([first, FakeResp('{"done": true}')])
+    calls = _watch(monkeypatch, "get", lambda url, kw: next(responses))
+    if status == 403:
+        with pytest.raises(detail.requests.HTTPError):
+            detail.get_operation("op")
+        assert len(calls) == 1
+    else:
+        assert detail.get_operation("op") == {"done": True}
+        assert len(calls) == 2

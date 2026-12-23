@@ -105,6 +105,13 @@ await mcp.call_tool("web_search", {"body": {"query": "кофемашина", "re
 - `region` (optional) — numeric Yandex region id to bias ranking (only `ru`/`tr`);
   default `225` (Россия) for `ru`, e.g. `213` = Москва, `2` = Санкт-Петербург.
 
+## Tests
+
+Install the dependencies from requirements.txt and pytest, then run `python -m pytest -q`.
+The default suite runs offline. To include two potentially billable web and image
+searches, configure SEARCH_API_KEY and run
+`YANDEX_LIVE_TESTS=1 python -m pytest -q tests/test_live.py`.
+
 ## License
 
 Apache-2.0. Original copyright on derived files: **2025 YANDEX LLC**.

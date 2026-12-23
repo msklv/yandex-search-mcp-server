@@ -15,6 +15,7 @@ Russian is the default search type (SEARCH_TYPE_RU, LOCALIZATION_RU, region 225 
 Modified from yandex/yandex-search-mcp-server (c) 2025 YANDEX LLC, Apache-2.0.
 Changes: expanded to all search types. Not an official Yandex product.
 """
+import asyncio
 import json
 
 from mcp.server.fastmcp import FastMCP
@@ -42,7 +43,7 @@ def _run(fn, body):
 
 
 @mcp.tool()
-def web_search(body: dict) -> str:
+async def web_search(body: dict) -> str:
     """Search the web via Yandex Search API v2 (sync, XML). Russian by default.
 
     Args:
@@ -54,23 +55,24 @@ def web_search(body: dict) -> str:
     Returns:
         str: JSON {"responses": [{"data", "source"}], ...} + "count".
     """
-    try:
-        xml = call_web_search(body)
-        responses = []
-        for doc in extract_documents_from_xml(xml):
-            rec = _doc_elements(doc)
-            url = rec.get("url")
-            if not url:
-                continue
-            title = rec.get("headline") or rec.get("title") or rec.get("passage") or ""
-            responses.append({"data": title, "source": url})
-        return json.dumps({"responses": responses, "count": len(responses)}, ensure_ascii=False, indent=2)
-    except Exception as exc:
-        return json.dumps({"error": str(exc)}, ensure_ascii=False)
+    return await asyncio.to_thread(_run, _web_results, body)
+
+
+def _web_results(body: dict) -> dict:
+    xml = call_web_search(body)
+    responses = []
+    for doc in extract_documents_from_xml(xml):
+        rec = _doc_elements(doc)
+        url = rec.get("url")
+        if not url:
+            continue
+        title = rec.get("headline") or rec.get("title") or rec.get("passage") or ""
+        responses.append({"data": title, "source": url})
+    return {"responses": responses, "count": len(responses)}
 
 
 @mcp.tool()
-def web_search_async(body: dict) -> str:
+async def web_search_async(body: dict) -> str:
     """Start a deferred (async) text search via Yandex Search API v2.
 
     Returns an Operation object with an ``id``. Poll with ``get_operation`` until
@@ -81,11 +83,11 @@ def web_search_async(body: dict) -> str:
     Returns:
         str: JSON operation object ({"id": ..., "done": false, ...}).
     """
-    return _run(call_web_search_async, body)
+    return await asyncio.to_thread(_run, call_web_search_async, body)
 
 
 @mcp.tool()
-def get_operation(operation_id: str) -> str:
+async def get_operation(operation_id: str) -> str:
     """Poll a deferred search Operation by its id (from ``web_search_async``).
 
     Args:
@@ -94,14 +96,11 @@ def get_operation(operation_id: str) -> str:
         str: JSON Operation. When done, ``response.rawData`` holds base64-encoded
              XML search results.
     """
-    try:
-        return json.dumps(_get_operation(operation_id), ensure_ascii=False, indent=2)
-    except Exception as exc:
-        return json.dumps({"error": str(exc)}, ensure_ascii=False)
+    return await asyncio.to_thread(_run, _get_operation, operation_id)
 
 
 @mcp.tool()
-def gen_search(body: dict) -> str:
+async def gen_search(body: dict) -> str:
     """Generative search: web search + a concise answer synthesized by YandexGPT.
 
     Requires FOLDER_ID (env). Sync only, max 1 req/sec.
@@ -118,12 +117,12 @@ def gen_search(body: dict) -> str:
     Returns:
         str: JSON response with {message: {content}, sources: [...], hints, ...}.
     """
-    return _run(call_gen_search, body)
+    return await asyncio.to_thread(_run, call_gen_search, body)
 
 
 @mcp.tool()
-def image_search(body: dict) -> str:
-    """Search images by a text description via Yandex Search API v2 (synconly).
+async def image_search(body: dict) -> str:
+    """Search images by a text description via Yandex Search API v2 (sync only).
 
     Args:
         body (dict):
@@ -136,12 +135,12 @@ def image_search(body: dict) -> str:
     Returns:
         str: JSON {"images": [{"url", "title", "width", "height", ...}], "count": N}.
     """
-    return _run(call_image_search, body)
+    return await asyncio.to_thread(_run, call_image_search, body)
 
 
 @mcp.tool()
-def image_search_by_image(body: dict) -> str:
-    """Search images by a given image (synconly). Provide exactly one of:
+async def image_search_by_image(body: dict) -> str:
+    """Search images by a given image (sync only). Provide exactly one of:
 
     Args:
         body (dict):
@@ -153,7 +152,7 @@ def image_search_by_image(body: dict) -> str:
     Returns:
         str: JSON {"images": [{"url", "pageTitle", "pageUrl", "width", ...}], ...}.
     """
-    return _run(call_search_by_image, body)
+    return await asyncio.to_thread(_run, call_search_by_image, body)
 
 
 if __name__ == "__main__":

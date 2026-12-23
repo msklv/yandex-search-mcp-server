@@ -4,7 +4,18 @@ All notable changes to this project follow [Semantic Versioning](https://semver.
 Releases are tagged `v<major>.<minor>.<patch>` and published to GHCR
 (`ghcr.io/msklv/yandex-search-mcp-server:v<version>`).
 
-## [1.3.2] - Unreleased
+## [1.3.3] - 2026-12-23
+
+### Fixed
+- Send region as a top-level string for both web search methods and omit it from image requests.
+- Reject empty queries, conflicting filters and invalid image pagination before sending requests.
+- Run blocking searches in worker threads and use YANDEX_MCP_PORT in the Docker health check.
+- Retry a connection timeout once for searches and transient failures once for operation polling.
+
+### Added
+- Optional live tests for web and image search.
+
+## [1.3.2] - Included in 1.3.3
 
 ### Changed
 - Use Python 3.14 in Docker, unit tests and dependency audits.

@@ -14,7 +14,7 @@ FROM python:3.14-slim
 LABEL org.opencontainers.image.title="Yandex Search API MCP Server (HTTP)"
 LABEL org.opencontainers.image.description="MCP server for Yandex Search API v2 served over StreamableHTTP"
 LABEL org.opencontainers.image.vendor="Yandex LLC + HTTP-MCP wrapper"
-LABEL org.opencontainers.image.version="1.3.2"
+LABEL org.opencontainers.image.version="1.3.3"
 
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1
@@ -29,6 +29,6 @@ EXPOSE 8766
 # liveness: confirm the port is accepting connections (GET /mcp returns 406 by
 # design on streamable-http, so a TCP connect is the correct readiness check).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=5 \
-  CMD python3 -c "import socket,sys; socket.create_connection(('127.0.0.1',8766),3)" || exit 1
+  CMD python3 -c "import os,socket; socket.create_connection(('127.0.0.1', int(os.getenv('YANDEX_MCP_PORT', '8766'))),3)" || exit 1
 
 CMD ["python3", "run_http.py"]
