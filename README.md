@@ -6,7 +6,12 @@
 
 **Give your AI assistant access to Yandex web search, YandexGPT answers with sources, and image search.** Run one Docker container and connect any [MCP](https://modelcontextprotocol.io) client that supports Streamable HTTP. The Yandex API key stays on the server.
 
-![An assistant can use web_search to find the Hermitage website, gen_search to summarize its history with sources, and image_search to find photos.](docs/search-flow.svg)
+> “Find the Hermitage’s official site, summarize its history and show me photos.”
+
+| 🔎 Find the official site | 💬 Summarize the history | 🖼️ Show photos |
+| :--- | :--- | :--- |
+| `web_search` | `gen_search` | `image_search` |
+| Page titles and links | YandexGPT answer with sources | Image URLs and dimensions |
 
 **Russian search by default** · **City-level ranking** · **Reverse image search** · **HTTP or stdio**
 
