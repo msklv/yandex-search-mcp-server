@@ -1,134 +1,200 @@
-# Yandex Search API MCP server — StreamableHTTP build
+# Yandex Search MCP Server
 
-Self-hostable [Model Context Protocol](https://modelcontextprotocol.io) server for the
-[Yandex Search API v2](https://aistudio.yandex.ru/ru/docs/search-api/) — **all search types**,
-served over **StreamableHTTP** (`/mcp`) so it can run as an HTTP-MCP backend in a Docker/Compose
-stack (alongside other HTTP-MCP servers).
+[![Build and publish](https://github.com/msklv/yandex-search-mcp-server/actions/workflows/build-publish.yml/badge.svg)](https://github.com/msklv/yandex-search-mcp-server/actions/workflows/build-publish.yml)
+[![Docker image](https://img.shields.io/badge/GHCR-amd64%20%7C%20arm64-2563eb)](https://github.com/msklv/yandex-search-mcp-server/pkgs/container/yandex-search-mcp-server)
+[![License](https://img.shields.io/badge/license-Apache--2.0-475569)](LICENSE)
 
-This is a fork of the official
-[`yandex/yandex-search-mcp-server`](https://github.com/yandex/yandex-search-mcp-server)
-(which exposes only stdio and always includes the AI/Yazeka endpoint). **Not an official Yandex
-product and not endorsed by Yandex.** Two deviations:
+**Give your AI assistant access to Yandex web search, YandexGPT answers with sources, and image search.** Run one Docker container and connect any [MCP](https://modelcontextprotocol.io) client that supports Streamable HTTP. The Yandex API key stays on the server.
 
-1. **HTTP transport** — adds `run_http.py`, which re-exports the same FastMCP instance and serves
-   it over StreamableHTTP, so the container behaves like any HTTP-MCP service.
-2. **All search types** — builds on upstream's `web_search` and also exposes the other Search API v2
-   endpoints (`gen_search`, `image_search`, `image_search_by_image`, plus deferred text search).
-   Russian is the default search type (`SEARCH_TYPE_RU`, `LOCALIZATION_RU`, region `225` = Россия).
+![An assistant can use web_search to find the Hermitage website, gen_search to summarize its history with sources, and image_search to find photos.](docs/search-flow.svg)
 
-> ⚠️ Derivative work. Files inherited from upstream (`server.py`, `detail.py`) are © 2025
-> **YANDEX LLC**, Apache-2.0. See [LICENSE](./LICENSE).
+**Russian search by default** · **City-level ranking** · **Reverse image search** · **HTTP or stdio**
+
+[Quick start](#quick-start) · [All six tools](#tools) · [Docker Compose](#docker-compose) · [Configuration](#configuration) · [Development](#development)
+
+## Quick start
+
+You'll need Docker and a [Yandex Search API v2](https://aistudio.yandex.ru/ru/docs/search-api/) key. Add your Yandex Cloud folder ID to enable YandexGPT answers.
+
+### 1. Start the server
+
+Create a private `.env` file in your working directory. Replace the placeholders and omit the second line if you only need web and image search.
+
+```dotenv
+SEARCH_API_KEY=your-api-key
+FOLDER_ID=your-folder-id
+```
+
+```bash
+docker run --rm --env-file .env -p 127.0.0.1:8766:8766 \
+  ghcr.io/msklv/yandex-search-mcp-server:latest
+```
+
+### 2. Connect your assistant
+
+Add a **Streamable HTTP** server named `yandex-search` in your MCP client. Set its URL to **`http://127.0.0.1:8766/mcp`**.
+
+For clients that use `mcpServers` and `url`, merge this entry into your configuration.
+
+```json
+{
+  "mcpServers": {
+    "yandex-search": {
+      "url": "http://127.0.0.1:8766/mcp"
+    }
+  }
+}
+```
+
+### 3. Try a local search
+
+Check that your client lists **six tools**, then ask your assistant to try this prompt.
+
+> Используй Yandex Search, чтобы найти три мастерские по ремонту кофемашин в Москве. Дай ссылки на их сайты.
+
+The assistant can call `web_search` with these arguments. Region `213` favors Moscow results.
+
+```json
+{
+  "body": {
+    "query": "ремонт кофемашин",
+    "region": 213,
+    "limit": 3
+  }
+}
+```
+
+Each result pairs a title or snippet (`data`) with its URL (`source`). The server parses Yandex's XML so your client can work with JSON directly.
 
 ## Tools
 
-All search types of the Yandex Search API v2 are exposed. Russian is the default
-(`SEARCH_TYPE_RU`, `LOCALIZATION_RU`, region `225` = Россия).
+| Goal | MCP tool | What comes back |
+| --- | --- | --- |
+| Find pages for a specific region | `web_search` | `responses[]` with text and source URLs, plus `count` |
+| Ask a question or follow up in context | `gen_search` | YandexGPT answer in `message.content`, plus `sources[]` and hints |
+| Find images by description | `image_search` | Image URLs, titles and dimensions |
+| Find similar images or pages using a photo | `image_search_by_image` | Matching images and source pages |
+| Start a background web search | `web_search_async` | Operation `id` |
+| Check a background search | `get_operation` | Status and, on success, base64-encoded XML in `response.rawData` |
 
-| Tool | Search type | Mode | Response |
-|---|---|---|---|
-| `web_search` | Текстовый (web pages) | sync | parsed `{responses:[{data,source}], count}` |
-| `web_search_async` | Текстовый (web pages) | **deferred** | Operation `{id}` → poll with `get_operation` |
-| `get_operation` | — | — | Operation status + base64 `response.rawData` when `done` |
-| `gen_search` | Генеративный ответ (YandexGPT) | sync | JSON answer + `sources[]` + `hints[]` |
-| `image_search` | Поиск изображений по тексту | sync | `{images:[{url,title,width,height,…}], count}` |
-| `image_search_by_image` | Поиск изображений по изображению | sync | `{images:[…], page, id}` |
+<details>
+<summary><strong>Tool arguments and examples</strong></summary>
 
-> `gen_search` requires the `FOLDER_ID` env var (the Yandex folder the key belongs to).
+Pass arguments inside `body` for every tool except `get_operation`. Tools return JSON as text.
 
-Docs (search types & modes): <https://aistudio.yandex.ru/ru/docs/search-api/concepts/>
+**Web search** accepts a required `query` and three optional settings for both immediate and deferred searches.
 
-## Container image (GHCR)
+| Setting | Default | Options |
+| --- | --- | --- |
+| `search_region` | `ru` | `ru`, `tr`, `com`, `kk`, `be`, `uz` |
+| `region` | `225` (Russia) for `ru` | Numeric ranking region for `ru` or `tr` only. Use `213` for Moscow or `2` for Saint Petersburg. |
+| `limit` | `5` | 1–20 result groups per page |
 
-Every push to `main` (and every `v*` tag) builds and publishes the image to the
-**GitHub Container Registry**:
+**Generative search** requires `FOLDER_ID`. Send a `query` or a conversation in `messages`. To narrow the search, specify one of `site`, `host` or `url`.
 
+```json
+{"body": {"query": "Когда был основан Эрмитаж?", "site": "hermitagemuseum.org"}}
 ```
-ghcr.io/msklv/yandex-search-mcp-server:latest     # default branch
-ghcr.io/msklv/yandex-search-mcp-server:main       # branch ref
-ghcr.io/msklv/yandex-search-mcp-server:v1.2.3   # semver tag
+
+**Image search** supports filters for size, orientation, color, format and site.
+
+```json
+{"body": {"query": "Эрмитаж зимой", "docs_on_page": 5}}
 ```
 
-The container serves the MCP server over StreamableHTTP on port `8766`:
+**Reverse image search** takes exactly one of `url`, base64 `data` or a Yandex image `id`.
+
+```json
+{"body": {"url": "https://upload.wikimedia.org/wikipedia/commons/3/3a/Cat03.jpg"}}
+```
+
+**Deferred search** starts with `web_search_async`. Pass its returned ID directly to `get_operation` and poll until `done` is true.
+
+```json
+{"operation_id": "replace-with-the-returned-id"}
+```
+
+</details>
+
+## Docker Compose
+
+If your MCP client runs in the same Compose network, use the service name as the hostname. This setup keeps the port internal to Docker.
+
+```yaml
+services:
+  yandex-search:
+    image: ghcr.io/msklv/yandex-search-mcp-server:latest
+    env_file: .env
+    environment:
+      YANDEX_MCP_ALLOWED_HOSTS: yandex-search
+```
+
+Run `docker compose up -d yandex-search` and point the client at `http://yandex-search:8766/mcp`.
+
+> [!IMPORTANT]
+> The HTTP server has no built-in client authentication. Keep it on localhost or a trusted private network. Requests go to Yandex and may incur charges.
+
+## Configuration
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `SEARCH_API_KEY` | **Required** | Authorizes requests to Yandex Search API |
+| `FOLDER_ID` | Optional | **Required for `gen_search`** |
+| `YANDEX_MCP_HOST` | `0.0.0.0` | HTTP bind address |
+| `YANDEX_MCP_PORT` | `8766` | HTTP listening port |
+| `YANDEX_MCP_ALLOWED_HOSTS` | Loopback only | Additional accepted HTTP hostnames, comma-separated without ports |
+
+The [container image](https://github.com/msklv/yandex-search-mcp-server/pkgs/container/yandex-search-mcp-server) supports Linux on AMD64 and ARM64. Builds from `main` publish `:latest` and `:main`. Pin a published version tag for reproducible deployments.
+
+## Development
+
+<details>
+<summary><strong>Run from source with Python 3.14 or build a local image</strong></summary>
 
 ```bash
-docker run --rm -p 8766:8766 \
-  -e SEARCH_API_KEY=... [-e FOLDER_ID=...] \
-  ghcr.io/msklv/yandex-search-mcp-server:latest
-# MCP endpoint: http://<host>:8766/mcp
-```
-
-## Requirements
-
-- Python 3.14 with `mcp[cli]==1.30.0` or Docker 20+.
-- A [Yandex Search API](https://aistudio.yandex.ru/ru/docs/search-api/) key (and optionally a
-  folder id). Credentials come from env vars at runtime — the repository contains **no** secrets.
-
-| Env var | Required | Notes |
-|---|---|---|
-| `SEARCH_API_KEY` | ✅ | Yandex Search API key (`Authorization: Api-Key *`). |
-| `FOLDER_ID` | ⚠️ optional | Yandex Cloud folder id; accepted but not mandatory for service-account keys. |
-| `YANDEX_MCP_HOST` | no | HTTP bind host, default `0.0.0.0`. |
-| `YANDEX_MCP_ALLOWED_HOSTS` | no | Additional trusted HTTP hostnames, comma-separated without ports (e.g. `yandex-search-mcp` for Compose). Defaults to loopback only. |
-| `YANDEX_MCP_PORT` | no | HTTP port, default `8766`. |
-
-## Run
-
-```bash
-# install local dependencies
 python3.14 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install -r requirements.txt
+python -m pip install -r requirements.txt
+```
 
-# local, stdio (upstream behaviour)
-export SEARCH_API_KEY=...
-python3 server.py
+Export `SEARCH_API_KEY` and optionally `FOLDER_ID` in the process environment. The Python entry points do not load `.env` automatically.
 
-# local, StreamableHTTP on 8766 (/mcp)
-export SEARCH_API_KEY=...
-python3 run_http.py
+| Transport | Command |
+| --- | --- |
+| Streamable HTTP on localhost | `YANDEX_MCP_HOST=127.0.0.1 python run_http.py` |
+| stdio for a client that launches its own server | `python server.py` |
 
-# docker
+To build the Docker image locally, run these commands from the repository root.
+
+```bash
 docker build -t yandex-search-mcp-server .
-docker run --rm -p 8766:8766 \
-  -e SEARCH_API_KEY=... [-e FOLDER_ID=...] \
-  yandex-search-mcp-server
+docker run --rm --env-file .env -p 127.0.0.1:8766:8766 yandex-search-mcp-server
 ```
 
-## web_search
+</details>
 
-```python
-await mcp.call_tool("web_search", {"body": {"query": "кофемашина", "region": 213}})
-```
+<details>
+<summary><strong>Run offline or live tests</strong></summary>
 
-- `query` (required) — search query; Cyrillic supported natively.
-- `search_region` (optional) — `ru` (default) / `tr` / `com` / `kk` / `be` / `uz`.
-- `region` (optional) — numeric Yandex region id to bias ranking (only `ru`/`tr`);
-  default `225` (Россия) for `ru`, e.g. `213` = Москва, `2` = Санкт-Петербург.
+The default suite runs offline in the Python environment above.
 
-## Tests
-
-Use Python 3.14 in a virtual environment. The default suite runs offline.
-
-```sh
-python -m pip install -r requirements.txt pytest
+```bash
+python -m pip install pytest
 python -m pytest -q
 ```
 
-To exercise all six MCP tools against Yandex, set `SEARCH_API_KEY` and
-`FOLDER_ID` in the environment or in a private `.env` at the repository root.
-Existing environment variables take priority. Only the live tests load this file.
+Live tests call all six tools in process and send **potentially billable requests** to Yandex. Set both credentials in the environment or a private `.env` at the repository root. Environment variables take priority.
 
-```sh
+```bash
 YANDEX_LIVE_TESTS=1 python -m pytest -v tests/test_live.py
 ```
 
-These tests call FastMCP in process and send real, potentially billable requests
-to Yandex. No Docker daemon or running MCP service is needed. The two deferred
-search tests share one operation and poll for up to five minutes. Reverse image
-search uses a public Wikimedia Commons image. To run one test, append its name
-to the path, e.g. `tests/test_live.py::test_gen_search`.
+No Docker daemon or running server is needed. The deferred tests share one operation and poll for up to five minutes. Reverse image search uses a public Wikimedia Commons image. To run just one test, use a path such as `tests/test_live.py::test_gen_search`.
 
-## License
+</details>
 
-Apache-2.0. Original copyright on derived files: **2025 YANDEX LLC**.
-This fork's additions (`run_http.py`, HTTP Dockerfile, this README) by **msklv**, Apache-2.0.
+## Origin and license
+
+This independent fork of [yandex/yandex-search-mcp-server](https://github.com/yandex/yandex-search-mcp-server) adds Streamable HTTP, a published Docker image, image search and deferred web search. It is not an official Yandex product or endorsed by Yandex.
+
+[Apache-2.0](LICENSE) · Derived files (`server.py`, `detail.py`) © 2025 YANDEX LLC · Fork additions by **msklv**.

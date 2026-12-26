@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="266" viewBox="0 0 960 266" role="img" aria-labelledby="title desc">
+  <title id="title">One research task, three Yandex Search tools</title>
+  <desc id="desc">An assistant researching the Hermitage can use web search for official links, generative search for a sourced summary and image search for photos.</desc>
+  <rect width="960" height="266" rx="20" fill="#141820"/>
+  <g font-family="Arial, sans-serif" fill="#fff">
+    <g fill="#ffda42">
+      <path d="M39 20Q42 34 56 37Q42 40 39 54Q36 40 22 37Q36 34 39 20M56 16L59 23L66 26L59 29L56 36L53 29L46 26L53 23Z"/>
+      <text x="78" y="44" font-size="20" font-weight="bold">Ask your assistant</text>
+    </g>
+    <text x="28" y="83" font-size="24">“Find the Hermitage’s official site, summarize its history and show me photos.”</text>
+    <path d="M480 100V136M174 136V118H786V136" fill="none" stroke="#ffda42" stroke-width="2"/>
+    <g fill="#262e3b">
+      <rect x="28" y="136" width="292" height="105" rx="12"/>
+      <rect x="334" y="136" width="292" height="105" rx="12"/>
+      <rect x="640" y="136" width="292" height="105" rx="12"/>
+    </g>
+    <g stroke="#ffda42" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <circle cx="61" cy="171" r="9"/><path d="M68 178L76 186"/>
+      <path d="M357 163H381V180H369L362 186V180H357ZM363 169H375M363 174H371"/>
+      <rect x="663" y="162" width="26" height="22" rx="3"/><circle cx="681" cy="169" r="2"/><path d="M664 180L672 172L683 183"/>
+    </g>
+    <g font-family="monospace" font-size="19" fill="#ffda42">
+      <text x="89" y="180">web_search</text>
+      <text x="395" y="180">gen_search</text>
+      <text x="703" y="180">image_search</text>
+    </g>
+    <g font-size="19" fill="#e0e6f0">
+      <text x="51" y="216">Page titles and links</text>
+      <text x="357" y="216">Answer with sources</text>
+      <text x="663" y="216">Image URLs and sizes</text>
+    </g>
+  </g>
+</svg>
